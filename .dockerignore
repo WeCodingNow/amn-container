@@ -1,0 +1,6 @@
+.git
+config
+test
+README.md
+Justfile
+docker-compose.yml

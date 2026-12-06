@@ -1,0 +1,29 @@
+services:
+  vpn:
+    build: .
+    image: amn-vpn:latest
+    container_name: amn-vpn
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      # /proc/sys is read-only inside the container, so these are applied by
+      # the runtime at start. src_valid_mark is needed for full-tunnel
+      # routing; disable_ipv6 keeps IPv6 off in the namespace.
+      - net.ipv4.conf.all.src_valid_mark=1
+      - net.ipv6.conf.all.disable_ipv6=1
+    volumes:
+      - ./config:/etc/amnezia:ro
+      - ssh-host-keys:/etc/ssh/keys
+    ports:
+      # ssh -D entry point; bind to a LAN address instead to reach it from other machines
+      - "127.0.0.1:2222:2222"
+    # environment:
+    #   SSH_ENABLE: auto      # sshd starts when config/ssh/authorized_keys exists; force with 0/1
+    #   SSH_PORT: "2222"      # keep the ports mapping above in sync
+
+volumes:
+  ssh-host-keys:

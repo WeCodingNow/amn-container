@@ -1,0 +1,24 @@
+# Example AmneziaWG client config. Copy to config/awg0.conf and fill in the
+# values from your Amnezia export. Lines starting with # are ignored by
+# awg-quick.
+[Interface]
+PrivateKey = <client private key, base64>
+Address = 10.8.1.0/32
+DNS = 1.1.1.1, 1.0.0.1
+MTU = 1280
+# Obfuscation parameters; the Amnezia app generates these per server.
+Jc = <junk packet count>
+Jmin = <junk packet minimum size>
+Jmax = <junk packet maximum size>
+S1 = <init packet junk size>
+S2 = <response packet junk size>
+H1 = <init header value>
+H2 = <response header value>
+H3 = <cookie header value>
+H4 = <transport header value>
+
+[Peer]
+PublicKey = <server public key, base64>
+AllowedIPs = 0.0.0.0/0, ::/0
+Endpoint = <server address>:<port>
+PersistentKeepalive = 25

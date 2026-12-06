@@ -1,0 +1,4 @@
+# Example authorized_keys file. Copy to config/ssh/authorized_keys (without
+# the .example suffix) and put your public keys in it, one per line. Its
+# presence is what makes the container start sshd.
+ssh-ed25519 AAAA... comment

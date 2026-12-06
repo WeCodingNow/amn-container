@@ -1,0 +1,4 @@
+config/*.conf
+!config/*.conf.example
+config/ssh/authorized_keys
+!config/ssh/authorized_keys.example
