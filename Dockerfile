@@ -2,18 +2,16 @@
 # mount, enforces a leak firewall, and serves SSH for `ssh -D` SOCKS5 proxying.
 ARG ALPINE_VERSION=3.25
 ARG GO_IMAGE=golang:1.25-alpine
-ARG AWG_GO_VERSION=v3.1.20260812
-ARG AWG_TOOLS_VERSION=v3.1.20260812
 
 FROM ${GO_IMAGE} AS awg-go-build
-ARG AWG_GO_VERSION
+ARG AWG_GO_VERSION=v3.1.20261116
 RUN apk add --no-cache git make
 RUN git clone --branch "${AWG_GO_VERSION}" https://github.com/amnezia-vpn/amneziawg-go /src
 WORKDIR /src
 RUN make amneziawg-go
 
 FROM alpine:${ALPINE_VERSION} AS awg-tools-build
-ARG AWG_TOOLS_VERSION
+ARG AWG_TOOLS_VERSION=v3.1.20260812
 RUN apk add --no-cache build-base git make linux-headers
 RUN git clone --branch "${AWG_TOOLS_VERSION}" https://github.com/amnezia-vpn/amneziawg-tools /src
 WORKDIR /src/src

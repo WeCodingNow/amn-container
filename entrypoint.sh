@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 # Starts the AmneziaWG tunnel, the reply routing for the SSH entry point, and
-# (when an authorized_keys file is present) the SSH server, then supervises
-# the tunnel until the container stops.
 #
 # The interface is configured directly: amneziawg-go is started with -f and
 # handed its config via awg setconf (the userspace UAPI path). awg-quick is
@@ -22,6 +20,11 @@ SSH_PORT="${SSH_PORT:-2222}"
 SSH_USER="${SSH_USER:-proxy}"
 SSH_AUTHORIZED_KEYS_FILE="${SSH_AUTHORIZED_KEYS_FILE:-}"
 SSH_HOST_KEY_DIR="${SSH_HOST_KEY_DIR:-/etc/ssh/keys}"
+# Exit when the newest handshake is older than this many seconds; Docker's
+# restart policy then brings the container back up fresh. The sshd forwarding
+# code holds a socket fd per failed proxied connect, so a dead tunnel drains
+# the session's fd budget; restarting resets it.
+HANDSHAKE_STALE_EXIT="${HANDSHAKE_STALE_EXIT:-600}"
 
 RUN_CONF="/run/${AWG_INTERFACE}.conf"
 DAEMON_LOG="/run/${AWG_INTERFACE}-daemon.log"
@@ -310,6 +313,7 @@ fi
 
 # --- supervise -------------------------------------------------------------------
 
+handshake_base=$(date +%s)
 while :; do
   sleep 5 & wait $!
   # When the userspace daemon dies the TUN device closes and the link
@@ -320,6 +324,15 @@ while :; do
   fi
   if [[ -n $DAEMON_PID ]] && ! kill -0 "$DAEMON_PID" 2>/dev/null; then
     log "amneziawg-go daemon died; exiting"
+    exit 1
+  fi
+  last_hs=$(awg show "$AWG_INTERFACE" latest-handshakes 2>/dev/null \
+    | awk '{if ($2 > m) m = $2} END {print m}')
+  # A peer that has never handshook is judged from bring-up time, so a
+  # tunnel that never came alive still trips the threshold.
+  case $last_hs in ''|0) last_hs=$handshake_base ;; esac
+  if (( $(date +%s) - last_hs > HANDSHAKE_STALE_EXIT )); then
+    log "no handshake in the last ${HANDSHAKE_STALE_EXIT}s; exiting for a clean restart"
     exit 1
   fi
 done

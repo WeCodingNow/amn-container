@@ -12,11 +12,12 @@ daemon, and — when an `authorized_keys` file is present — serves SSH as a
 ## Quick start
 
 ```sh
-cp config/awg0.conf.example config/awg0.conf       # paste your Amnezia export
+cp config/awg0.conf.example config/<name>.conf     # paste your Amnezia export
 cp config/ssh/authorized_keys.example config/ssh/authorized_keys
                                                    # add your public key(s)
-just up                                            # build + start
-ssh -D 1080 -N -p 2222 proxy@127.0.0.1             # SOCKS5 on localhost:1080
+# add a compose service for the new config (see Instances), then:
+just up                                            # build + start all instances
+ssh -D 1080 -N -p 2222 proxy@127.0.0.1             # SOCKS5 on localhost:1080 (vpn-lith)
 ```
 
 Point Firefox or Telegram at `socks5h://127.0.0.1:1080` — the `socks5h`
@@ -27,12 +28,23 @@ also uses the tunnel.
 
 | Path | Purpose |
 | --- | --- |
-| `config/awg0.conf` | your AmneziaWG config, mounted read-only at `/etc/amnezia` |
-| `config/ssh/authorized_keys` | its presence starts sshd; keys allowed to connect |
-| `ssh-host-keys` volume | sshd host keys, so clients see a stable identity across restarts |
+| `config/*.conf` | AmneziaWG configs, mounted read-only at `/etc/amnezia`; each instance selects one via `AWG_CONFIG_FILE` |
+| `config/ssh/authorized_keys` | its presence starts sshd; keys allowed to connect, shared by every instance |
+| `ssh-host-keys-<name>` volumes | per-instance sshd host keys, so clients see a stable identity across restarts |
 
 `config/` is gitignored and excluded from the build context; nothing in it
 ever leaves the machine or enters the image.
+
+## Instances
+
+`docker-compose.yml` holds one service per config. `x-vpn-base` carries what
+every instance shares — capabilities, `/dev/net/tun`, the sysctls, the fd
+ulimit — and each service pulls it in with `<<: *vpn-base` and sets the bits
+that differ: `container_name`, `AWG_CONFIG_FILE`, the host side of the SSH
+port mapping, and its own host-key volume. Instances run in separate network
+namespaces, so the interface name and routing tables are identical in every
+container. The `just` recipes take the instance name (`just status neth`)
+and default to `lith`.
 
 ## Environment variables
 
@@ -83,8 +95,8 @@ ever leaves the machine or enters the image.
 ```yaml
   myapp:
     image: myapp
-    network_mode: "service:vpn"
-    depends_on: [vpn]
+    network_mode: "service:vpn-lith"
+    depends_on: [vpn-lith]
 ```
 
 The joined container shares the VPN container's network namespace, so its
@@ -92,10 +104,10 @@ traffic follows the same routes.
 
 ## Checking it works
 
-- `just status` — `awg show`; the `latest handshake` line should advance.
-- `docker exec amn-vpn curl -s https://am.i.mullvad.net/ip` — the exit IP,
+- `just status [instance]` — `awg show`; the `latest handshake` line should advance.
+- `docker exec amn-vpn-lith curl -s https://am.i.mullvad.net/ip` — the exit IP,
   fetched through the tunnel.
-- `docker inspect -f '{{.State.Health.Status}}' amn-vpn`
+- `docker inspect -f '{{.State.Health.Status}}' amn-vpn-lith`
 - `just test` — offline end-to-end run against a dead endpoint: asserts
   interface setup, the peer key, reply routing, full-tunnel routes, sshd
   reachability, DNS rewrite, and that SOCKS-forwarded traffic follows the
@@ -106,9 +118,10 @@ traffic follows the same routes.
 
 - Unhealthy but traffic flows: the config lacks `PersistentKeepalive`, so the
   handshake ages out; add it or raise `HANDSHAKE_MAX_AGE`.
-- `REMOTE HOST IDENTIFICATION HAS CHANGED`: the `ssh-host-keys` volume was
-  recreated; `ssh-keygen -R '[127.0.0.1]:2222'` and reconnect.
-- Port `2222` already in use: change `SSH_PORT` and the compose `ports:`
+- `REMOTE HOST IDENTIFICATION HAS CHANGED`: the instance's
+  `ssh-host-keys-<name>` volume was recreated; `ssh-keygen -R '[127.0.0.1]:2222'`
+  and reconnect.
+- Port `2222` already in use: change `SSH_PORT` and that instance's `ports:`
   mapping together.
 - `Failed to create interface`: `/dev/net/tun` missing in the container or
   the `tun` module not loaded on the host (`lsmod | grep tun`).
